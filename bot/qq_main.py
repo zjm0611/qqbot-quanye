@@ -84,24 +84,9 @@ class QQBot:
 
     async def _answer(self, gid: str, msg_id: str, text: str, images: list[str] | None = None) -> None:
         try:
-            sections = [f"用户问：{text or '（只发了图片，请描述你看到的）'}"]
-            # 图片识别
-            if images and self.vision_cfg.get("enabled", False):
-                from bot import vision
-                tok = await self.api.token()
-                for u in images[:2]:  # 最多处理 2 张
-                    raw = await vision.download_qq_image(u, tok, self.cfg["qq"]["appid"])
-                    if raw and len(raw) <= 12 * 1024 * 1024:
-                        try:
-                            desc = await vision.describe_image(raw, self.cfg)
-                            sections.append("用户发来的图片，视觉模型识别结果（请结合体系回答）：\n" + desc)
-                        except Exception as e:  # noqa: BLE001
-                            log.warning("图片识别失败: %s", e)
-                            sections.append("（用户发了图片，但识别失败，请说明读不了图并请用户描述关键数据）")
-                    else:
-                        sections.append("（用户发了图片，但下载失败，请说明读不了图）")
-            elif images:
-                sections.append("（用户发了图片，但图片识别未开启，请说明读不了图并请用户把关键数据打出来）")
+            sections = [f"用户问：{text or '（只发了图片，请仔细看图并按体系描述你的判断）'}"]
+            if images:
+                sections.append("用户发来了图片（已附在消息里，请直接看图）。先客观描述你从图里能确认的信息（股票/价格/均线/量能），再按体系的位置决定含义、量价、锚定点等框架判断；看不清的数字不要编，提醒用户自己核对。")
             # 行情数据
             if any(w in text for w in self.MARKET_WORDS) or images:
                 snap = await asyncio.to_thread(market.fetch_snapshot_sync)
@@ -109,7 +94,22 @@ class QQBot:
                 sections.append("系统联网抓取的实时数据（按此回答，不要编造）：\n" + data)
             user_input = "\n\n".join(sections)
             system = self.skill.system_prompt(text + (" 图片 图形 K线" if images else ""))
-            out = await llm.chat(self.cfg, system, user_input)
+            if images:
+                # DeepSeek flash 原生识图：下载图片后直接随提示词发给模型，一次调用完成看图+按体系回答
+                from bot import vision
+                tok = await self.api.token()
+                imgs = []
+                for u in images[:2]:
+                    raw = await vision.download_qq_image(u, tok, self.cfg["qq"]["appid"])
+                    if raw and len(raw) <= 12 * 1024 * 1024:
+                        mime = "image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+                        imgs.append((raw, mime))
+                if imgs:
+                    out = await llm.chat_with_images(self.cfg, system, user_input, imgs)
+                else:
+                    out = "图我收到了，但下载没成功，麻烦把股票名和关键数据打出来，我按体系帮你看。"
+            else:
+                out = await llm.chat(self.cfg, system, user_input)
             reply = self._finalize(out, int(self.cfg["bot"]["max_reply_chars"]))
         except Exception as e:  # noqa: BLE001
             log.exception("回答失败: %s", e)
