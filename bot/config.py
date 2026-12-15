@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 
 DEFAULTS = {
+    "channel": "qqbot",  # qqbot=官方机器人（默认） / onebot=NapCat（旧）
+    "qq": {"appid": "", "client_secret": "", "api_base": "https://api.bot.qq.com",
+           "allow_groups": [], "known_groups_file": "known_groups.json"},
     "onebot": {"ws_url": "ws://127.0.0.1:3001", "access_token": ""},
     "llm": {"base_url": "https://api.deepseek.com/v1", "api_key": "", "model": "deepseek-chat",
             "timeout": 60, "max_tokens": 900},
