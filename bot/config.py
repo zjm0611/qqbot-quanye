@@ -12,6 +12,8 @@ DEFAULTS = {
     "onebot": {"ws_url": "ws://127.0.0.1:3001", "access_token": ""},
     "llm": {"base_url": "https://api.deepseek.com/v1", "api_key": "", "model": "deepseek-chat",
             "timeout": 60, "max_tokens": 900},
+    "vision": {"enabled": False, "api_key": "", "model": "doubao-seed-2-1-lite-260915",
+               "base_url": "https://ark.cn-beijing.volces.com/api/v3", "timeout": 60},
     "bot": {"groups": [0], "cooldown_sec": 8, "max_reply_chars": 800,
             "skill_dir": "skills/quanye-yeren",
             "disclaimer": "以上为交易体系学习讨论，不构成投资建议。"},
