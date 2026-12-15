@@ -85,3 +85,31 @@ class TestImageAttachments(unittest.TestCase):
             {"content_type": "image/png", "url": "https://cdn/y.png"}]}]
         m = parse_event("GROUP_AT_MESSAGE_CREATE", d)
         self.assertEqual(m["images"], ["https://cdn/y.png"])
+
+
+class TestChatMemory(unittest.TestCase):
+    def setUp(self):
+        from bot.memory import ChatMemory
+        self.m = ChatMemory(max_turns=5)
+
+    def test_isolation_by_group_and_user(self):
+        self.m.append("g1", "u1", "问A", "答A")
+        self.m.append("g1", "u2", "问B", "答B")
+        self.m.append("g2", "u1", "问C", "答C")
+        self.assertEqual(self.m.get("g1", "u1"), [
+            {"role": "user", "content": "问A"}, {"role": "assistant", "content": "答A"}])
+        self.assertEqual(len(self.m.get("g1", "u2")), 2)
+        self.assertEqual(self.m.get("g2", "u1")[0]["content"], "问C")
+
+    def test_window_keeps_last_n(self):
+        for i in range(8):
+            self.m.append("g", "u", f"问{i}", f"答{i}")
+        h = self.m.get("g", "u")
+        self.assertEqual(len(h), 10)  # 5 轮 = 10 条
+        self.assertEqual(h[0]["content"], "问3")
+        self.assertEqual(h[-1]["content"], "答7")
+
+    def test_clear(self):
+        self.m.append("g", "u", "问", "答")
+        self.m.clear("g", "u")
+        self.assertEqual(self.m.get("g", "u"), [])
