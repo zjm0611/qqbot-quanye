@@ -17,7 +17,7 @@ async def chat(cfg: dict, system: str, user: str, history: list[dict] | None = N
     url = base + "/chat/completions" if not base.endswith("/chat/completions") else base
     messages = [{"role": "system", "content": system}]
     if history:
-        messages.extend(history[-4:])
+        messages.extend(history)
     messages.append({"role": "user", "content": user})
     payload = {
         "model": llm["model"],
@@ -58,7 +58,7 @@ async def chat_with_images(cfg: dict, system: str, user: str, images: list[tuple
             "url": f"data:{mime};base64," + base64.b64encode(raw).decode(), "detail": "high"}})
     messages = [{"role": "system", "content": system}]
     if history:
-        messages.extend(history[-4:])
+        messages.extend(history)
     messages.append({"role": "user", "content": parts})
     payload = {
         "model": llm["model"],
