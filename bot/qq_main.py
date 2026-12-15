@@ -76,10 +76,19 @@ class QQBot:
         self._running.add(task)
         task.add_done_callback(self._running.discard)
 
+    # 命中这些词就联网抓当日大盘数据（用户明确要求机器人能联网查最新行情）
+    MARKET_WORDS = ("大盘", "行情", "指数", "上证", "深证", "创业板", "涨停", "跌停", "连板",
+                    "情绪", "周期", "今天", "现价", "多少点", "复盘")
+
     async def _answer(self, gid: str, msg_id: str, text: str) -> None:
         try:
+            user_input = text
+            if any(w in text for w in self.MARKET_WORDS):
+                snap = await asyncio.to_thread(market.fetch_snapshot_sync)
+                data = market.render_snapshot(snap)
+                user_input = (f"用户问：{text}\n\n系统刚联网抓取的实时数据（请按此回答，不要编造）：\n{data}")
             system = self.skill.system_prompt(text)
-            out = await llm.chat(self.cfg, system, text)
+            out = await llm.chat(self.cfg, system, user_input)
             reply = self._finalize(out, int(self.cfg["bot"]["max_reply_chars"]))
         except Exception as e:  # noqa: BLE001
             log.exception("回答失败: %s", e)
