@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from bot import llm, market
 from bot.config import load_config
+from bot.memory import ChatMemory
 from bot.qq_api import QQApi
 from bot.qq_client import QQClient
 from bot.qq_events import parse_event as parse_qq_event
@@ -22,7 +23,7 @@ from bot.prompt import SkillPrompt
 
 log = logging.getLogger("qqbot")
 
-HELP = "在群里 @我 问体系里的问题：今天是不是退潮、这票是洗盘还是出货、亏了要不要割、首分歧能不能低吸、明天低开怎么办。每个交易日 15:05 我会发一份复盘。"
+HELP = "在群里 @我 问体系里的问题：今天是不是退潮、这票是洗盘还是出货、亏了要不要割、首分歧能不能低吸、明天低开怎么办。我能记住最近5轮对话，可以接着追问；说「忘记」就清空重来。每个交易日 15:05 我会发一份复盘。"
 
 
 class QQBot:
@@ -45,6 +46,7 @@ class QQBot:
         self._fired: set[str] = set()
         self._running: set[asyncio.Task] = set()
         self.vision_cfg = cfg.get("vision", {})
+        self.memory = ChatMemory(max_turns=int(cfg["bot"].get("memory_turns", 5)))
 
     def _remember_group(self, gid: str) -> None:
         if not gid or gid in self.known:
@@ -68,13 +70,17 @@ class QQBot:
         if text in ("帮助", "help", "?", "？"):
             await self._safe_send(gid, HELP, msg["msg_id"])
             return
+        if text in ("忘记", "重置", "重新开始", "清空记忆", "clear"):
+            self.memory.clear(gid, msg["user_openid"])
+            await self._safe_send(gid, "好，我们重新开始，刚才聊的我都忘了。", msg["msg_id"])
+            return
         loop = asyncio.get_running_loop()
         now = loop.time()
         if now - self._last.get(gid, -999) < float(self.cfg["bot"]["cooldown_sec"]):
             return
         self._last[gid] = now
-        task = asyncio.create_task(self._answer(gid, msg["msg_id"], text or "在，直接 @我问就行。",
-                                                msg.get("images") or []))
+        task = asyncio.create_task(self._answer(gid, msg["user_openid"], msg["msg_id"],
+                                                text or "在，直接 @我问就行。", msg.get("images") or []))
         self._running.add(task)
         task.add_done_callback(self._running.discard)
 
@@ -82,7 +88,9 @@ class QQBot:
     MARKET_WORDS = ("大盘", "行情", "指数", "上证", "深证", "创业板", "涨停", "跌停", "连板",
                     "情绪", "周期", "今天", "现价", "多少点", "复盘")
 
-    async def _answer(self, gid: str, msg_id: str, text: str, images: list[str] | None = None) -> None:
+    async def _answer(self, gid: str, uid: str, msg_id: str, text: str,
+                      images: list[str] | None = None) -> None:
+        history = self.memory.get(gid, uid)  # 按群+人隔离的对话历史（最近5轮）
         try:
             sections = [f"用户问：{text or '（只发了图片，请仔细看图并按体系描述你的判断）'}"]
             if images:
@@ -105,12 +113,14 @@ class QQBot:
                         mime = "image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
                         imgs.append((raw, mime))
                 if imgs:
-                    out = await llm.chat_with_images(self.cfg, system, user_input, imgs)
+                    out = await llm.chat_with_images(self.cfg, system, user_input, imgs, history=history)
                 else:
                     out = "图我收到了，但下载没成功，麻烦把股票名和关键数据打出来，我按体系帮你看。"
             else:
-                out = await llm.chat(self.cfg, system, user_input)
+                out = await llm.chat(self.cfg, system, user_input, history=history)
             reply = self._finalize(out, int(self.cfg["bot"]["max_reply_chars"]))
+            # 写回记忆：存用户原话 + 机器人回答（不带拼装的行情数据，保持历史干净）
+            self.memory.append(gid, uid, text, out)
         except Exception as e:  # noqa: BLE001
             log.exception("回答失败: %s", e)
             reply = "脑子短路了一下（模型调用失败），稍后再试。"
