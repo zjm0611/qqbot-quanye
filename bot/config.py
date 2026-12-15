@@ -12,7 +12,7 @@ DEFAULTS = {
     "onebot": {"ws_url": "ws://127.0.0.1:3001", "access_token": ""},
     "llm": {"base_url": "https://api.deepseek.com/v1", "api_key": "", "model": "deepseek-flash",
             "timeout": 90, "max_tokens": 900},
-    "bot": {"groups": [0], "cooldown_sec": 8, "max_reply_chars": 800,
+    "bot": {"groups": [0], "cooldown_sec": 8, "max_reply_chars": 800, "memory_turns": 5,
             "skill_dir": "skills/quanye-yeren",
             "disclaimer": "以上为交易体系学习讨论，不构成投资建议。"},
     "daily": {"enabled": True, "times": ["15:05"], "timezone": "Asia/Shanghai", "max_chars": 900},
