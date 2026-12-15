@@ -1,0 +1,30 @@
+{
+  "channel": "qqbot",
+  "qq": {
+    "appid": "你的机器人AppID",
+    "client_secret": "你的机器人AppSecret",
+    "api_base": "https://api.bot.qq.com",
+    "allow_groups": [],
+    "known_groups_file": "known_groups.json"
+  },
+  "llm": {
+    "base_url": "https://api.deepseek.com/v1",
+    "api_key": "sk-你的DeepSeek密钥",
+    "model": "deepseek-chat",
+    "timeout": 60,
+    "max_tokens": 900
+  },
+  "bot": {
+    "groups": [],
+    "cooldown_sec": 8,
+    "max_reply_chars": 800,
+    "skill_dir": "skills/quanye-yeren",
+    "disclaimer": "以上为交易体系学习讨论，不构成投资建议。"
+  },
+  "daily": {
+    "enabled": true,
+    "times": ["15:05"],
+    "timezone": "Asia/Shanghai",
+    "max_chars": 900
+  }
+}
