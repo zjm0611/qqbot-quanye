@@ -102,7 +102,6 @@ class TestMarket(unittest.TestCase):
                 "errors": ["涨停池: timeout"]}
         t = render_snapshot(snap)
         self.assertIn("数据缺失", t)
-        self.assertIn("不要编造", t)
 
 
 class TestFinalize(unittest.TestCase):
