@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 
 from bot import llm, market
 from bot.config import load_config
-from bot.events import parse_event  # 保留：旧 onebot 事件解析（本文件不用）
 from bot.qq_api import QQApi
 from bot.qq_client import QQClient
 from bot.qq_events import parse_event as parse_qq_event
