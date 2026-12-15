@@ -44,6 +44,7 @@ class QQBot:
         self._last: dict[str, float] = {}
         self._fired: set[str] = set()
         self._running: set[asyncio.Task] = set()
+        self.vision_cfg = cfg.get("vision", {})
 
     def _remember_group(self, gid: str) -> None:
         if not gid or gid in self.known:
@@ -72,7 +73,8 @@ class QQBot:
         if now - self._last.get(gid, -999) < float(self.cfg["bot"]["cooldown_sec"]):
             return
         self._last[gid] = now
-        task = asyncio.create_task(self._answer(gid, msg["msg_id"], text or "在，直接 @我问就行。"))
+        task = asyncio.create_task(self._answer(gid, msg["msg_id"], text or "在，直接 @我问就行。",
+                                                msg.get("images") or []))
         self._running.add(task)
         task.add_done_callback(self._running.discard)
 
@@ -80,14 +82,33 @@ class QQBot:
     MARKET_WORDS = ("大盘", "行情", "指数", "上证", "深证", "创业板", "涨停", "跌停", "连板",
                     "情绪", "周期", "今天", "现价", "多少点", "复盘")
 
-    async def _answer(self, gid: str, msg_id: str, text: str) -> None:
+    async def _answer(self, gid: str, msg_id: str, text: str, images: list[str] | None = None) -> None:
         try:
-            user_input = text
-            if any(w in text for w in self.MARKET_WORDS):
+            sections = [f"用户问：{text or '（只发了图片，请描述你看到的）'}"]
+            # 图片识别
+            if images and self.vision_cfg.get("enabled", False):
+                from bot import vision
+                tok = await self.api.token()
+                for u in images[:2]:  # 最多处理 2 张
+                    raw = await vision.download_qq_image(u, tok, self.cfg["qq"]["appid"])
+                    if raw and len(raw) <= 12 * 1024 * 1024:
+                        try:
+                            desc = await vision.describe_image(raw, self.cfg)
+                            sections.append("用户发来的图片，视觉模型识别结果（请结合体系回答）：\n" + desc)
+                        except Exception as e:  # noqa: BLE001
+                            log.warning("图片识别失败: %s", e)
+                            sections.append("（用户发了图片，但识别失败，请说明读不了图并请用户描述关键数据）")
+                    else:
+                        sections.append("（用户发了图片，但下载失败，请说明读不了图）")
+            elif images:
+                sections.append("（用户发了图片，但图片识别未开启，请说明读不了图并请用户把关键数据打出来）")
+            # 行情数据
+            if any(w in text for w in self.MARKET_WORDS) or images:
                 snap = await asyncio.to_thread(market.fetch_snapshot_sync)
                 data = market.render_snapshot(snap)
-                user_input = (f"用户问：{text}\n\n系统刚联网抓取的实时数据（请按此回答，不要编造）：\n{data}")
-            system = self.skill.system_prompt(text)
+                sections.append("系统联网抓取的实时数据（按此回答，不要编造）：\n" + data)
+            user_input = "\n\n".join(sections)
+            system = self.skill.system_prompt(text + (" 图片 图形 K线" if images else ""))
             out = await llm.chat(self.cfg, system, user_input)
             reply = self._finalize(out, int(self.cfg["bot"]["max_reply_chars"]))
         except Exception as e:  # noqa: BLE001
