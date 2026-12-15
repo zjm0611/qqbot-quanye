@@ -16,6 +16,7 @@
   },
   "bot": {
     "groups": [],
+    "memory_turns": 5,
     "cooldown_sec": 8,
     "max_reply_chars": 800,
     "skill_dir": "skills/quanye-yeren",
