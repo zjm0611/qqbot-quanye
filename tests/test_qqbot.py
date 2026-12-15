@@ -66,3 +66,22 @@ class TestConfig(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestImageAttachments(unittest.TestCase):
+    def test_group_at_with_image(self):
+        d = dict(SAMPLE_GROUP)
+        d["attachments"] = [{"content_type": "image/jpeg", "url": "https://cdn/x.jpg", "filename": "k.jpg"}]
+        m = parse_event("GROUP_AT_MESSAGE_CREATE", d)
+        self.assertEqual(m["images"], ["https://cdn/x.jpg"])
+
+    def test_no_image(self):
+        m = parse_event("GROUP_AT_MESSAGE_CREATE", SAMPLE_GROUP)
+        self.assertEqual(m["images"], [])
+
+    def test_quote_image(self):
+        d = dict(SAMPLE_GROUP)
+        d["msg_elements"] = [{"message_type": 103, "attachments": [
+            {"content_type": "image/png", "url": "https://cdn/y.png"}]}]
+        m = parse_event("GROUP_AT_MESSAGE_CREATE", d)
+        self.assertEqual(m["images"], ["https://cdn/y.png"])
